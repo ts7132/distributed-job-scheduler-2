@@ -1,0 +1,73 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String    @id @default(uuid())
+  email     String    @unique
+  role      String    @default("USER") // USER, ADMIN
+  createdAt DateTime  @default(now())
+  projects  Project[]
+}
+
+model Project {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  queues    Queue[]
+  createdAt DateTime @default(now())
+}
+
+model Queue {
+  id               String   @id @default(uuid())
+  name             String
+  projectId        String
+  project          Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  priority         Int      @default(0) // Higher number = higher priority
+  concurrencyLimit Int      @default(5)
+  isPaused         Boolean  @default(false)
+  jobs             Job[]
+  createdAt        DateTime @default(now())
+}
+
+model Job {
+  id          String         @id @default(uuid())
+  queueId     String
+  queue       Queue          @relation(fields: [queueId], references: [id], onDelete: Cascade)
+  status      String         @default("QUEUED") // QUEUED, SCHEDULED, CLAIMED, RUNNING, COMPLETED, FAILED, DLQ
+  payload     String         // JSON string payload
+  priority    Int            @default(0)
+  runAt       DateTime?      // For delayed/scheduled jobs
+  retryCount  Int            @default(0)
+  maxRetries  Int            @default(3)
+  executions  JobExecution[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+model JobExecution {
+  id         String    @id @default(uuid())
+  jobId      String
+  job        Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workerId   String?
+  worker     Worker?   @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  status     String    // RUNNING, COMPLETED, FAILED
+  logs       String?   // Execution logs or failure summaries
+  error      String?   // Error stack trace
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+}
+
+model Worker {
+  id            String         @id @default(uuid())
+  hostname      String
+  status        String         @default("ONLINE") // ONLINE, OFFLINE
+  lastHeartbeat DateTime       @default(now())
+  executions    JobExecution[]
+}
